@@ -72,7 +72,8 @@ export class CodeBreaker {
   }
 
   update(dt) {
-    if (this.phase === "over") return;
+    // over: nothing to do. failed: the pop-up waits for NEXT, and the clock waits with it.
+    if (this.phase === "over" || this.phase === "failed") return;
     this.total += dt;
     if (this.mode === "timed") {
       this.timeLeft -= dt;
@@ -89,10 +90,13 @@ export class CodeBreaker {
     this.timer -= dt;
     if (this.timer > 0) return;
     if (this.phase === "cracked") this.newCode();
-    else if (this.phase === "failed") {
-      if (this.mode === "streak") this.finish();
-      else this.newCode(); // timed / endless: keep going with a fresh code
-    }
+  }
+
+  // NEXT on the "the code was" pop-up.
+  next() {
+    if (this.phase !== "failed") return;
+    if (this.mode === "streak") this.finish();
+    else this.newCode(); // timed / endless: keep going with a fresh code
   }
 
   finish() {
@@ -159,14 +163,17 @@ export class CodeBreaker {
       this.timer = 1.8;
       this.msg = `CRACKED IN ${this.rows.length}! +${pts}`;
     } else if (this.rows.length >= this.cfg.tries) {
-      this.phase = "failed";
-      this.timer = this.mode === "streak" ? 3 : 2.4;
+      this.phase = "failed"; // shows the pop-up with the code until the player taps NEXT
       this.msg = this.mode === "streak" ? "OUT OF TRIES" : this.streak ? "MISSED - STREAK RESET" : "MISSED - NEW CODE";
       this.streak = 0;
     }
   }
 
   tap(id) {
+    if (this.phase === "failed") {
+      if (id === "next") this.next(); // the pop-up covers the board: ignore every other tap
+      return;
+    }
     if (id.startsWith("sym")) this.add(Number(id.slice(3)));
     else if (id === "undo") this.undo();
     else if (id === "check") this.check();
@@ -175,6 +182,11 @@ export class CodeBreaker {
   }
 
   key(e) {
+    if (this.phase === "failed") {
+      if (e.key !== "Enter" && e.key !== " ") return false;
+      this.next();
+      return true;
+    }
     const n = parseInt(e.key, 10);
     if (n >= 1 && n <= this.cfg.symbols) this.add(n - 1);
     else if (e.key === "Backspace" || e.key === "Delete") this.undo();
@@ -230,6 +242,7 @@ export class CodeBreaker {
       this.drawMessage(r, rx + rightW / 2, y);
       y += 1.6;
       this.drawActions(r, rx + rightW / 2, y, btnH);
+      this.drawReveal(r);
       return;
     }
 
@@ -241,12 +254,39 @@ export class CodeBreaker {
     const b = this.boardSize(pitch);
     this.drawBoard(r, (r.cols - b.w) / 2, top, pitch, b);
     let y = top + b.h + 0.5;
-    if (this.msg) this.drawMessage(r, r.cols / 2, y);
+    if (this.msg && this.phase !== "failed") this.drawMessage(r, r.cols / 2, y);
     else this.drawLegend(r, r.cols / 2, y, false);
     y += 1.8;
     this.drawTray(r, (r.cols - tray.w) / 2, y, trayD, symbols);
     y += tray.h + 0.6;
     this.drawActions(r, r.cols / 2, y, btnH);
+    this.drawReveal(r);
+  }
+
+  // Missed code: dim the board, show the secret code in a pop-up, wait for NEXT.
+  drawReveal(r) {
+    if (this.phase !== "failed") return;
+    const { slots } = this.cfg;
+    r.bar(0, 0, r.cols, r.rows, "#000", { alpha: 0.6 });
+    r.zone(0, 0, r.cols, r.rows, "modal"); // swallow taps on the board underneath
+    const d = Math.min(3, (r.cols - 8) / (slots * 2.4));
+    const step = d / 0.6 + 1.1;
+    const btnLabel = this.mode === "streak" ? "RESULTS" : "NEXT";
+    const w = Math.max(slots * step + 4, r.labelW(this.msg, 1) + 4, r.labelW("THE CODE WAS", 0.8) + 4);
+    const h = 1.2 + 1 + 1 + 0.8 + 1 + d + 1.2 + 3 + 1.2;
+    const x = (r.cols - w) / 2;
+    let y = Math.max(2.5, (r.rows - h) / 2);
+    r.bar(x, y, w, h, T.panel, { round: 10, stroke: T.bad, lw: 3 });
+    y += 1.2;
+    r.label(r.cols / 2, y, this.msg, T.bad, { size: 1, align: "center", shadow: "#000" });
+    y += 1 + 1;
+    r.label(r.cols / 2, y, "THE CODE WAS", T.muted, { size: 0.8, align: "center" });
+    y += 0.8 + 1;
+    const px = r.cols / 2 - (slots * step) / 2 + step / 2;
+    for (let i = 0; i < slots; i++) this.peg(r, px + i * step, y + d / 2, d, this.#secret[i]);
+    y += d + 1.2;
+    const bw = Math.ceil(r.labelW(btnLabel, 0.9) + 6);
+    button(r, (r.cols - bw) / 2, y, btnLabel, "next", { h: 3, w: bw, primary: true });
   }
 
   // Board geometry for a row pitch (cells).
@@ -333,8 +373,8 @@ export class CodeBreaker {
   }
 
   drawMessage(r, cx, y) {
-    if (!this.msg) return;
-    const col = this.phase === "failed" ? T.bad : T.good;
+    if (!this.msg || this.phase === "failed") return; // a miss shows its message in the pop-up
+    const col = T.good;
     r.label(cx, y, this.msg, col, { size: 1, align: "center", shadow: "#000" });
   }
 

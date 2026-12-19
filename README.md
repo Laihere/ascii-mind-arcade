@@ -12,6 +12,7 @@ so it runs on GitHub Pages.
 | **PIPE LINK** | Tap a pipe to turn it. Link **S** to **F** so the water flows. | EASY / NORMAL / HARD (one 5x5 / 7x7 / 9x9 board) · STAGES (10 boards, 4x4 → 9x9; END RUN keeps your points) |
 
 **Keyboard (Code Breaker):** `1`-`6` pick a colour, `Backspace` undo, `Enter` check.
+Miss a code and a pop-up shows what it was; tap **NEXT** (or press `Enter`) when you're ready. The Time Attack clock waits while it's open.
 **Anywhere:** `P` / `Esc` pause.
 
 ### Points
